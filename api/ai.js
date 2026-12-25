@@ -3,7 +3,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const apiKey = process.env.raman;
+  const apiKey = (process.env.raman || '').trim();
   if (!apiKey) {
     return res.status(500).json({ reply: 'API key Vercel me set nahi hui hai (raman).' });
   }
@@ -18,24 +18,34 @@ Format: Step-by-step simple explanation do, formula bold karo, aur end me 1 shor
 
 Student ka sawal: ${question}`;
 
-    const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }]
-        })
-      }
-    );
+    const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+    let lastError = '';
 
-    const data = await r.json();
-    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!reply) {
-      return res.status(200).json({ reply: 'Abhi jawab generate nahi ho paaya, thodi der baad try karo beta.' });
+    for (const model of models) {
+      const r = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }]
+          })
+        }
+      );
+
+      const data = await r.json();
+      const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (reply) {
+        return res.status(200).json({ reply });
+      }
+      lastError = data?.error?.message || `HTTP ${r.status}`;
     }
-    return res.status(200).json({ reply });
+
+    return res.status(200).json({ reply: `Error: ${lastError}` });
   } catch (err) {
-    return res.status(500).json({ reply: 'Network error aa gaya, dobara try karo.' });
+    return res.status(500).json({ reply: `Network error: ${err.message}` });
   }
 }
