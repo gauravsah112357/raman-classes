@@ -2384,26 +2384,60 @@
       if (btnPushCbse) btnPushCbse.addEventListener('click', openPushCbseModal);
     }
 
-    function sendAiMessage(text, image = null) {
+    async function sendAiMessage(text, image = null) {
+      const nowTime = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       state.aiMessages.push({
         id: 'u-' + Date.now(),
         sender: 'user',
         text,
         image,
-        time: 'Just now'
+        time: nowTime
+      });
+      const thinkingId = 'ai-think-' + Date.now();
+      state.aiMessages.push({
+        id: thinkingId,
+        sender: 'ai',
+        text: 'Soch raha hoon beta... ✨',
+        time: nowTime
       });
       saveState();
       render();
-      setTimeout(() => {
-        state.aiMessages.push({
+
+      let finalReply = '';
+      try {
+        const resp = await fetch('/api/ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question: text,
+            classLevel: state.aiClass,
+            subject: state.aiSubject,
+            history: state.aiMessages.slice(-8, -1).map(m => ({ sender: m.sender, text: m.text }))
+          })
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data && data.reply) finalReply = data.reply;
+        }
+      } catch (e) {
+        // Fallback when running without Vercel /api/ai
+      }
+
+      if (!finalReply) {
+        finalReply = generateAiSirReply(text, state.aiClass, state.aiSubject);
+      }
+
+      const idx = state.aiMessages.findIndex(m => m.id === thinkingId);
+      if (idx >= 0) {
+        state.aiMessages[idx] = {
           id: 'ai-' + Date.now(),
           sender: 'ai',
-          text: generateAiSirReply(text, state.aiClass, state.aiSubject),
-          time: 'Just now'
-        });
-        saveState();
-        render();
-      }, 360);
+          text: finalReply,
+          time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        };
+      }
+      saveState();
+      render();
     }
 
     function sendTeacherChat(text, image = null) {
